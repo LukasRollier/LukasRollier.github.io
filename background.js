@@ -1,9 +1,9 @@
 // ===== Part 1: the animated background =====
 (function () {
   // ---------- Settings ----------
-  var SPEED      = 1.0;   // 0.5 = slower, 2 = faster
+  var SPEED      = 1.5;   // 0.5 = slower, 2 = faster
   var CELL_SIZE  = 1.0;   // 0.7 = smaller cells, 1.5 = larger cells
-  var BRIGHTNESS = 0.36;  // average grey: 0 = black, 1 = white
+  var BRIGHTNESS = 0.5;  // average grey: 0 = black, 1 = white
   var CONTRAST   = 1.0;   // 0.5 = subtle, 1.5 = strong
   // ------------------------------
 
