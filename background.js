@@ -1,10 +1,12 @@
 // ===== Part 1: the animated background =====
 (function () {
   // ---------- Settings ----------
-  var SPEED      = 1.5;   // 0.5 = slower, 2 = faster
+  var SPEED      = 1.0;   // 0.5 = slower, 2 = faster
   var CELL_SIZE  = 1.0;   // 0.7 = smaller cells, 1.5 = larger cells
-  var BRIGHTNESS = 0.5;  // average grey: 0 = black, 1 = white
+  var BRIGHTNESS = 0.36;  // average grey: 0 = black, 1 = white
   var CONTRAST   = 1.0;   // 0.5 = subtle, 1.5 = strong
+  var GROWTH     = 1.0;   // how much cells swell and shrink: 0 = not at all, 1 = a lot
+  var LIFESPAN   = 1.0;   // 0.5 = cells are born and die twice as often, 2 = half as often
   // ------------------------------
 
   var canvas = document.createElement('canvas');
@@ -18,7 +20,7 @@
   var FRAG = `
     precision highp float;
     uniform vec2 uRes;
-    uniform float uCell, uTime, uBright, uContrast;
+    uniform float uCell, uTime, uBright, uContrast, uGrowth, uLifespan;
 
     vec3 hash(vec2 p) {
       vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -28,16 +30,29 @@
 
     // Soft cells: x = depth inside the cell (0 at borders), y = the cell's own tone (-1 to 1).
     // Every seed contributes a smooth weight, so there is no edge anywhere.
-    vec2 cells(vec2 p, float k, float t, float salt) {
+    vec2 cells(vec2 p, float k, float t, float salt, float rate) {
       vec2 g = floor(p), f = p - g;
       float s = 0.0, s2 = 0.0, tone = 0.0;
       for (int j = -1; j <= 1; j++)
       for (int i = -1; i <= 1; i++) {
         vec2 o = vec2(float(i), float(j));
-        vec3 h = hash(g + o + salt);
+        vec2 site = g + o + salt;
+        vec3 h = hash(site);
+
+        // Life cycle: age runs from 0 (birth) to 1 (death), then a new cell
+        // with its own place, size and tone takes over while nothing is visible
+        float clock = uTime * rate / uLifespan * (0.7 + 0.6 * h.x) + 10.0 * h.y;
+        float age = fract(clock);
+        h = hash(site + 0.37 * mod(floor(clock), 512.0) + 0.11);
+        float life = smoothstep(0.0, 0.30, age) * (1.0 - smoothstep(0.70, 1.0, age));
+
+        // Swelling and shrinking while alive
+        float pulse = 0.5 + 0.5 * sin(t * (1.0 + 0.8 * h.z) + 6.2831 * h.y);
+        float size = (1.07 - 0.42 * uGrowth * pulse) * mix(0.4, 1.0, life);
+
         vec2 seed = o + 0.5 + 0.27 * sin(t * (0.6 + 0.8 * h.yx) + 6.2831 * h.xy);
         vec2 d = seed - f;
-        float w = pow(max(0.0, 1.0 - dot(d, d) / 1.29), k);
+        float w = life * pow(max(0.0, 1.0 - dot(d, d) / (1.29 * size * size)), k);
         s += w; s2 += w * w;
         tone += w * w * sin(6.2831 * h.z + t * 0.7);
       }
@@ -53,9 +68,9 @@
       p += 0.17 * sin(p.yx * 1.7 + vec2(0.31, -0.27) * t);
       p += 0.05 * sin(p.yx * 3.9 + vec2(-0.43, 0.37) * t + 2.0);
 
-      vec2 a = cells(p, 5.5, t * 0.55, 0.0);               // large cells
-      vec2 b = cells(p * 2.1 + 7.0, 5.5, t * 0.75, 17.0);  // cells within them
-      vec2 c = cells(p * 4.4 + 3.0, 5.0, t * 0.95, 53.0);  // smallest cells
+      vec2 a = cells(p, 5.5, t * 0.55, 0.0, 0.09);               // large cells
+      vec2 b = cells(p * 2.1 + 7.0, 5.5, t * 0.75, 17.0, 0.14);  // cells within them
+      vec2 c = cells(p * 4.4 + 3.0, 5.0, t * 0.95, 53.0, 0.22);  // smallest cells
 
       // Smaller cells fade out towards the border of the cell that holds them
       float ma = 0.12 + 0.88 * a.x;
@@ -94,7 +109,7 @@
     var loc = gl.getAttribLocation(prog, 'p');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    ['uRes', 'uCell', 'uTime', 'uBright', 'uContrast'].forEach(function (n) {
+    ['uRes', 'uCell', 'uTime', 'uBright', 'uContrast', 'uGrowth', 'uLifespan'].forEach(function (n) {
       u[n] = gl.getUniformLocation(prog, n);
     });
     ready = true;
@@ -122,6 +137,8 @@
     gl.uniform1f(u.uTime, time);
     gl.uniform1f(u.uBright, BRIGHTNESS);
     gl.uniform1f(u.uContrast, CONTRAST);
+    gl.uniform1f(u.uGrowth, Math.min(1, Math.max(0, GROWTH)));
+    gl.uniform1f(u.uLifespan, Math.max(0.05, LIFESPAN));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
